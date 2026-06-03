@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+  <title>IoT Clothesline System | Jemuran Otomatis ESP32</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(135deg, #0a1a2f 0%, #0b2340 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      position: relative;
+      min-height: -webkit-fill-available;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle at 30% 40%, rgba(0, 180, 255, 0.15) 0%, transparent 50%),
+                  radial-gradient(circle at 70% 60%, rgba(0, 230, 250, 0.1) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .dashboard {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 480px;
+      background: rgba(255, 255, 255, 0.08);
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      border-radius: 40px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 30px 50px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+      padding: 20px 20px 30px 20px;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 0 0 2px 0;
+      margin-bottom: -8px;
+    }
+
+    .mqtt-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.7rem;
+      background: rgba(0,0,0,0.3);
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+
+    .mqtt-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ff5252;
+      box-shadow: 0 0 8px #ff5252, 0 0 16px rgba(255, 82, 82, 0.5);
+      transition: all 0.3s;
+    }
+
+    .mqtt-dot.connected {
+      background: #00e676;
+      box-shadow: 0 0 8px #00e676, 0 0 16px rgba(0, 230, 118, 0.5);
+      animation: dotGlow 2s infinite ease-in-out;
+    }
+
+    @keyframes dotGlow {
+      0% { box-shadow: 0 0 6px #00e676, 0 0 12px rgba(0, 230, 118, 0.4); }
+      50% { box-shadow: 0 0 12px #00e676, 0 0 24px rgba(0, 230, 118, 0.8); }
+      100% { box-shadow: 0 0 6px #00e676, 0 0 12px rgba(0, 230, 118, 0.4); }
+    }
+
+    .header-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 4px;
+    }
+
+    .logo-shirt {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, rgba(77, 201, 246, 0.2), rgba(0, 180, 255, 0.1));
+      border-radius: 12px;
+      border: 1px solid rgba(77, 201, 246, 0.4);
+      backdrop-filter: blur(8px);
+      flex-shrink: 0;
+    }
+
+    .logo-shirt i {
+      font-size: 1.2rem;
+      color: #4dc9f6;
+      animation: shirtPulse 2s infinite ease-in-out;
+      filter: drop-shadow(0 0 8px rgba(77, 201, 246, 0.8));
+    }
+
+    @keyframes shirtPulse {
+      0% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.1); opacity: 1; }
+      100% { transform: scale(1); opacity: 0.9; }
+    }
+
+    .logo-ring {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1.5px solid transparent;
+      border-top-color: rgba(77, 201, 246, 0.6);
+      border-right-color: rgba(0, 230, 250, 0.4);
+      animation: ringSpin 3s linear infinite;
+    }
+
+    @keyframes ringSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .header-main h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(to right, #ffffff, #c0e7ff);
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      flex: 1;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 16px 18px;
+      box-shadow: 0 10px 30px -10px rgba(0,0,0,0.4);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-weight: 600;
+      color: #b0d4ff;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .card-header i {
+      font-size: 1.1rem;
+      color: #4dc9f6;
+    }
+
+    .gear-icon {
+      animation: gearSpin 4s linear infinite;
+      display: inline-block;
+    }
+
+    @keyframes gearSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .rain-status-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 14px 18px;
+      transition: all 0.4s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Container untuk animasi awan */
+    .clouds-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Awan individual */
+    .cloud {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 50%;
+      filter: blur(8px);
+      animation-timing-function: ease-in-out;
+      animation-iteration-count: infinite;
+    }
+
+    /* Variasi ukuran dan posisi awan */
+    .cloud:nth-child(1) { width: 60px; height: 30px; top: 10%; left: -10%; animation: cloudFloat1 8s infinite; }
+    .cloud:nth-child(2) { width: 80px; height: 40px; top: 30%; left: -20%; animation: cloudFloat2 10s infinite; }
+    .cloud:nth-child(3) { width: 50px; height: 25px; top: 50%; left: -15%; animation: cloudFloat3 7s infinite; }
+    .cloud:nth-child(4) { width: 70px; height: 35px; top: 20%; left: -30%; animation: cloudFloat4 9s infinite; }
+    .cloud:nth-child(5) { width: 55px; height: 28px; top: 60%; left: -25%; animation: cloudFloat5 8.5s infinite; }
+
+    /* Awan kompleks dengan multiple circles */
+    .cloud::before,
+    .cloud::after {
+      content: '';
+      position: absolute;
+      background: inherit;
+      border-radius: 50%;
+    }
+
+    .cloud::before {
+      width: 70%;
+      height: 120%;
+      top: -60%;
+      left: 15%;
+    }
+
+    .cloud::after {
+      width: 50%;
+      height: 100%;
+      top: -40%;
+      left: 50%;
+    }
+
+    @keyframes cloudFloat1 {
+      0% { transform: translateX(0) translateY(0); opacity: 0; }
+      20% { opacity: 0.3; }
+      80% { opacity: 0.3; }
+      100% { transform: translateX(calc(100vw)) translateY(-10px); opacity: 0; }
+    }
+
+    @keyframes cloudFloat2 {
+      0% { transform: translateX(0) translateY(0); opacity: 0; }
+      15% { opacity: 0.25; }
+      85% { opacity: 0.25; }
+      100% { transform: translateX(calc(100vw)) translateY(10px); opacity: 0; }
+    }
+
+    @keyframes cloudFloat3 {
+      0% { transform: translateX(0) translateY(0); opacity: 0; }
+      25% { opacity: 0.35; }
+      75% { opacity: 0.35; }
+      100% { transform: translateX(calc(100vw)) translateY(-5px); opacity: 0; }
+    }
+
+    @keyframes cloudFloat4 {
+      0% { transform: translateX(0) translateY(0); opacity: 0; }
+      18% { opacity: 0.2; }
+      82% { opacity: 0.2; }
+      100% { transform: translateX(calc(100vw)) translateY(15px); opacity: 0; }
+    }
+
+    @keyframes cloudFloat5 {
+      0% { transform: translateX(0) translateY(0); opacity: 0; }
+      22% { opacity: 0.28; }
+      78% { opacity: 0.28; }
+      100% { transform: translateX(calc(100vw)) translateY(-8px); opacity: 0; }
+    }
+
+    /* Partikel hujan/gerimis untuk efek mendung */
+    .drizzle {
+      position: absolute;
+      width: 2px;
+      height: 8px;
+      background: rgba(160, 200, 220, 0.4);
+      border-radius: 2px;
+      animation: drizzleFall linear infinite;
+    }
+
+    @keyframes drizzleFall {
+      0% { transform: translateY(-10px); opacity: 0; }
+      20% { opacity: 0.6; }
+      80% { opacity: 0.6; }
+      100% { transform: translateY(40px); opacity: 0; }
+    }
+
+    .rain-status-content {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .rain-icon-rain {
+      font-size: 2rem;
+      color: #4dc9f6;
+      animation: rainDrop 1.5s infinite ease-in-out;
+    }
+
+    @keyframes rainDrop {
+      0% { transform: translateY(0); opacity: 0.9; }
+      50% { transform: translateY(4px); opacity: 1; }
+      100% { transform: translateY(0); opacity: 0.9; }
+    }
+
+    .rain-icon-sun {
+      font-size: 2rem;
+      color: #FFD700;
+      animation: sunGlow 2s infinite ease-in-out;
+      filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.8));
+    }
+
+    @keyframes sunGlow {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.08) rotate(15deg); }
+    }
+
+    .rain-icon-cloud {
+      font-size: 2rem;
+      color: #a0bcd8;
+      animation: cloudFloat 3s infinite ease-in-out;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+    }
+
+    @keyframes cloudFloat {
+      0%, 100% { transform: translateX(0) translateY(0); }
+      25% { transform: translateX(-3px) translateY(-2px); }
+      75% { transform: translateX(3px) translateY(2px); }
+    }
+
+    .rain-icon-moon {
+      font-size: 2rem;
+      color: #c0c0ff;
+      animation: moonGlow 4s infinite ease-in-out;
+    }
+
+    @keyframes moonGlow {
+      0%, 100% { filter: drop-shadow(0 0 5px rgba(192, 192, 255, 0.5)); }
+      50% { filter: drop-shadow(0 0 15px rgba(192, 192, 255, 0.8)); }
+    }
+
+    .rain-icon-manual-open {
+      font-size: 2rem;
+      color: #00e676;
+    }
+
+    .rain-icon-manual-closed {
+      font-size: 2rem;
+      color: #ff5252;
+    }
+
+    .rain-icon-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sun-orbit {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 215, 0, 0.4);
+      animation: orbitSpin 8s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes orbitSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .sensors-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .sensor-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      border-radius: 24px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 14px;
+    }
+
+    .sensor-card-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-weight: 600;
+      color: #b0d4ff;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+    }
+
+    .sensor-value-mini {
+      font-size: 1.5rem;
+      font-weight: 700;
+      background: linear-gradient(to bottom, #ffffff, #a0d0ff);
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .sensor-unit-mini {
+      font-size: 0.65rem;
+      color: #8ba9cc;
+      margin-left: 2px;
+    }
+
+    .chart-container-mini {
+      height: 120px;
+      margin-top: 6px;
+      position: relative;
+    }
+
+    canvas {
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    .jemuran-illustration {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 2.2rem;
+      margin: 8px 0;
+    }
+
+    .clothes {
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .closed .clothes {
+      transform: rotate(-20deg) scale(0.9);
+      opacity: 0.7;
+    }
+
+    .servo-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 18px;
+      font-weight: 600;
+      font-size: 0.75rem;
+      background: rgba(0, 230, 118, 0.15);
+      color: #00e676;
+      border: 1px solid rgba(0, 230, 118, 0.3);
+    }
+
+    .servo-badge.closed {
+      background: rgba(255, 82, 82, 0.15);
+      color: #ff5252;
+      border-color: rgba(255, 82, 82, 0.3);
+    }
+
+    .mode-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(0,0,0,0.3);
+      border-radius: 36px;
+      padding: 5px;
+      margin: 5px 0;
+    }
+
+    .mode-option {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      border-radius: 28px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: 0.3s;
+      color: #a0bcd8;
+      user-select: none;
+    }
+
+    .mode-option.active {
+      background: linear-gradient(135deg, #0d47a1, #1e88e5);
+      color: white;
+      box-shadow: 0 8px 20px rgba(30, 136, 229, 0.5);
+    }
+
+    .manual-controls {
+      display: flex;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 14px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      border: none;
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.3s;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .btn-open {
+      background: rgba(0, 230, 118, 0.2);
+      border-color: rgba(0, 230, 118, 0.4);
+    }
+
+    .btn-close {
+      background: rgba(255, 82, 82, 0.2);
+      border-color: rgba(255, 82, 82, 0.4);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .footer-indicator {
+      display: flex;
+      justify-content: center;
+      margin-top: 2px;
+    }
+
+    .footer-dot {
+      width: 36px;
+      height: 4px;
+      background: rgba(255,255,255,0.3);
+      border-radius: 4px;
+    }
+
+    @supports (padding: max(0px)) {
+      body {
+        padding-left: max(16px, env(safe-area-inset-left));
+        padding-right: max(16px, env(safe-area-inset-right));
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
+      }
+    }
+
+    @media (min-width: 768px) {
+      .dashboard {
+        max-width: 750px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        padding: 24px;
+      }
+      .header-top, .header-main, .rain-status-card, .sensors-grid, .footer-indicator {
+        grid-column: 1 / -1;
+      }
+      .chart-container-mini {
+        height: 140px;
+      }
+      .header-main h1 {
+        font-size: 1.5rem;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .dashboard {
+        padding: 16px 14px 24px 14px;
+        gap: 12px;
+      }
+      .sensor-value-mini {
+        font-size: 1.3rem;
+      }
+      .chart-container-mini {
+        height: 100px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <div class="header-top">
+      <div class="mqtt-status" id="mqttStatus">
+        <span class="mqtt-dot" id="mqttDot"></span>
+        <span id="mqttText">MQTT Connecting...</span>
+      </div>
+    </div>
+
+    <div class="header-main">
+      <div class="logo-shirt">
+        <div class="logo-ring"></div>
+        <i class="fas fa-tshirt"></i>
+      </div>
+      <h1>IoT Clothesline System</h1>
+    </div>
+
+    <div class="rain-status-card" id="rainStatusCard">
+      <!-- Container untuk animasi awan mendung -->
+      <div class="clouds-container" id="cloudsContainer" style="display: none;">
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+      </div>
+      
+      <div class="rain-status-content">
+        <span class="rain-icon-wrapper">
+          <span class="sun-orbit" id="sunOrbit" style="display: none;"></span>
+          <i class="fas fa-sun rain-icon-sun" id="rainIcon"></i>
+        </span>
+        <div>
+          <div class="rain-status-text" id="rainText">Memuat data...</div>
+          <div class="rain-status-sub" id="rainSubText">--</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sensors-grid">
+      <div class="sensor-card">
+        <div class="sensor-card-header">
+          <i class="fas fa-cloud-rain" style="color: #4dc9f6;"></i> Rain Sensor
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 4px;">
+          <span class="sensor-value-mini" id="adcValue">--</span>
+          <span class="sensor-unit-mini">ADC</span>
+        </div>
+        <div class="chart-container-mini">
+          <canvas id="rainChart"></canvas>
+        </div>
+      </div>
+
+      <div class="sensor-card">
+        <div class="sensor-card-header">
+          <i class="fas fa-sun" style="color: #FFD700;"></i> LDR Sensor
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 4px;">
+          <span class="sensor-value-mini" id="ldrValue">--</span>
+          <span class="sensor-unit-mini">ADC</span>
+        </div>
+        <div class="chart-container-mini">
+          <canvas id="ldrChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="servoCard">
+      <div class="card-header">
+        <i class="fas fa-cog gear-icon"></i> Status Servo
+      </div>
+      <div class="jemuran-illustration" id="jemuranIllus">
+        <i class="fas fa-tshirt clothes" style="color: #4dc9f6;"></i>
+        <i class="fas fa-tshirt clothes" style="color: #ffffff;"></i>
+        <i class="fas fa-tshirt clothes" style="color: #a0d0ff;"></i>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-weight: 500; font-size: 0.9rem;">Posisi:</span>
+        <span class="servo-badge" id="servoStatusBadge">--</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <i class="fas fa-toggle-on"></i> Mode Operasi
+      </div>
+      <div class="mode-toggle" id="modeToggle">
+        <div class="mode-option active" data-mode="auto"><i class="fas fa-magic"></i> Auto</div>
+        <div class="mode-option" data-mode="manual"><i class="fas fa-hand-pointer"></i> Manual</div>
+      </div>
+      <div class="manual-controls" id="manualButtons" style="display: none;">
+        <button class="btn btn-open" id="btnOpen"><i class="fas fa-arrow-up"></i> OPEN</button>
+        <button class="btn btn-close" id="btnClose"><i class="fas fa-arrow-down"></i> CLOSE</button>
+      </div>
+    </div>
+
+    <div class="footer-indicator">
+      <div class="footer-dot"></div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      // ==============================================
+      // KONFIGURASI MQTT
+      // ==============================================
+      const mqttBroker = 'wss://broker.emqx.io:8084/mqtt';
+      const mqttOptions = {
+        clientId: 'web_' + Math.random().toString(16).substr(2, 8),
+        keepalive: 60,
+        clean: true,
+        reconnectPeriod: 5000,
+        connectTimeout: 30 * 1000,
+      };
+      
+      let mqttClient = null;
+      const TOPIC_SENSORS = "clothesline/sensors";
+      const TOPIC_CONTROL = "clothesline/control";
+      const TOPIC_STATUS = "clothesline/status";
+      
+      // ==============================================
+      // STATE DARI ESP32
+      // ==============================================
+      let espMode = 'auto';
+      let espServoOpen = true;
+      let espIsRaining = false;
+      let espIsBright = false;
+      let currentRainADC = 0;
+      let currentLDRADC = 0;
+      
+      // ==============================================
+      // STATE UI
+      // ==============================================
+      let uiMode = 'auto';
+      let uiServoOpen = true;
+      
+      // ==============================================
+      // DOM ELEMENTS
+      // ==============================================
+      const adcEl = document.getElementById('adcValue');
+      const ldrEl = document.getElementById('ldrValue');
+      const rainIcon = document.getElementById('rainIcon');
+      const rainText = document.getElementById('rainText');
+      const rainSubText = document.getElementById('rainSubText');
+      const rainStatusCard = document.getElementById('rainStatusCard');
+      const sunOrbit = document.getElementById('sunOrbit');
+      const cloudsContainer = document.getElementById('cloudsContainer');
+      const servoBadge = document.getElementById('servoStatusBadge');
+      const jemuranIllus = document.getElementById('jemuranIllus');
+      const manualButtons = document.getElementById('manualButtons');
+      const modeOptions = document.querySelectorAll('.mode-option');
+      const btnOpen = document.getElementById('btnOpen');
+      const btnClose = document.getElementById('btnClose');
+      const mqttDot = document.getElementById('mqttDot');
+      const mqttText = document.getElementById('mqttText');
+      
+      // ==============================================
+      // CHARTS
+      // ==============================================
+      const rainCtx = document.getElementById('rainChart').getContext('2d');
+      let rainChartData = Array(20).fill(0);
+      const rainChart = new Chart(rainCtx, {
+        type: 'line',
+        data: {
+          labels: Array(20).fill(''),
+          datasets: [{
+            label: 'Rain ADC',
+            data: rainChartData,
+            borderColor: '#4dc9f6',
+            backgroundColor: 'rgba(77, 201, 246, 0.1)',
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.3,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          animation: { duration: 0 },
+          scales: {
+            y: { min: 0, max: 4095, grid: { color: 'rgba(255,255,255,0.08)' }, ticks: { color: '#b0d4ff', font: { size: 9 } } },
+            x: { display: false }
+          }
+        }
+      });
+      
+      const ldrCtx = document.getElementById('ldrChart').getContext('2d');
+      let ldrChartData = Array(20).fill(0);
+      const ldrChart = new Chart(ldrCtx, {
+        type: 'line',
+        data: {
+          labels: Array(20).fill(''),
+          datasets: [{
+            label: 'LDR ADC',
+            data: ldrChartData,
+            borderColor: '#FFD700',
+            backgroundColor: 'rgba(255, 215, 0, 0.1)',
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.3,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          animation: { duration: 0 },
+          scales: {
+            y: { min: 0, max: 4095, grid: { color: 'rgba(255,255,255,0.08)' }, ticks: { color: '#b0d4ff', font: { size: 9 } } },
+            x: { display: false }
+          }
+        }
+      });
+      
+      function updateRainChart(v) { rainChartData.shift(); rainChartData.push(v); rainChart.update('none'); }
+      function updateLdrChart(v) { ldrChartData.shift(); ldrChartData.push(v); ldrChart.update('none'); }
+      
+      // ==============================================
+      // UPDATE NOTIFIKASI
+      // ==============================================
+      function updateUINotification() {
+        // Sembunyikan animasi awan secara default
+        cloudsContainer.style.display = 'none';
+        
+        if (uiMode === 'auto') {
+          // ========== MODE AUTO: TAMPILKAN INFORMASI CUACA ==========
+          if (espIsRaining) {
+            // Kondisi HUJAN
+            rainIcon.className = 'fas fa-cloud-rain rain-icon-rain';
+            rainText.innerHTML = 'HUJAN · Jemuran Tertutup';
+            rainSubText.innerHTML = 'Status: Hujan terdeteksi | Servo: CLOSED';
+            rainStatusCard.style.background = 'rgba(0,150,255,0.2)';
+            rainStatusCard.style.borderColor = 'rgba(77, 201, 246, 0.4)';
+            sunOrbit.style.display = 'none';
+          }
+          else if (espIsBright) {
+            // Kondisi CERAH
+            rainIcon.className = 'fas fa-sun rain-icon-sun';
+            rainText.innerHTML = 'CERAH · Jemuran Terbuka';
+            rainSubText.innerHTML = 'Status: Cahaya terang | Servo: OPEN';
+            rainStatusCard.style.background = 'rgba(255, 215, 0, 0.08)';
+            rainStatusCard.style.borderColor = 'rgba(255, 215, 0, 0.3)';
+            sunOrbit.style.display = 'block';
+          }
+          else {
+            // Kondisi MENDUNG/GELAP - AKTIFKAN ANIMASI AWAN
+            rainIcon.className = 'fas fa-cloud rain-icon-cloud';
+            cloudsContainer.style.display = 'block'; // Tampilkan animasi awan
+            
+            if (uiServoOpen) {
+              rainText.innerHTML = 'MENDUNG/GELAP · Jemuran Tetap Terbuka';
+              rainSubText.innerHTML = 'Status: Tidak hujan, tidak terang | Servo: OPEN';
+            } else {
+              rainText.innerHTML = 'MENDUNG/GELAP · Jemuran Tetap Tertutup';
+              rainSubText.innerHTML = 'Status: Tidak hujan, tidak terang | Servo: CLOSED';
+            }
+            rainStatusCard.style.background = 'rgba(150, 150, 170, 0.15)';
+            rainStatusCard.style.borderColor = 'rgba(160, 180, 200, 0.3)';
+            sunOrbit.style.display = 'none';
+          }
+        } else {
+          // ========== MODE MANUAL: HANYA TAMPILKAN STATUS JEMURAN ==========
+          if (uiServoOpen) {
+            rainIcon.className = 'fas fa-tshirt rain-icon-manual-open';
+            rainText.innerHTML = 'JEMURAN TERBUKA';
+            rainSubText.innerHTML = 'Mode Manual | Servo: OPEN | Kontrol oleh pengguna';
+            rainStatusCard.style.background = 'rgba(0, 230, 118, 0.1)';
+            rainStatusCard.style.borderColor = 'rgba(0, 230, 118, 0.3)';
+            sunOrbit.style.display = 'none';
+          } else {
+            rainIcon.className = 'fas fa-tshirt rain-icon-manual-closed';
+            rainText.innerHTML = 'JEMURAN TERTUTUP';
+            rainSubText.innerHTML = 'Mode Manual | Servo: CLOSED | Kontrol oleh pengguna';
+            rainStatusCard.style.background = 'rgba(255, 82, 82, 0.1)';
+            rainStatusCard.style.borderColor = 'rgba(255, 82, 82, 0.3)';
+            sunOrbit.style.display = 'none';
+          }
+        }
+      }
+      
+      function updateUIServo() {
+        if (uiServoOpen) {
+          servoBadge.textContent = 'OPEN';
+          servoBadge.className = 'servo-badge';
+          jemuranIllus.classList.remove('closed');
+        } else {
+          servoBadge.textContent = 'CLOSED';
+          servoBadge.className = 'servo-badge closed';
+          jemuranIllus.classList.add('closed');
+        }
+      }
+      
+      function updateUIModeToggle() {
+        modeOptions.forEach(opt => {
+          if (opt.dataset.mode === uiMode) opt.classList.add('active');
+          else opt.classList.remove('active');
+        });
+        manualButtons.style.display = uiMode === 'manual' ? 'flex' : 'none';
+      }
+      
+      function updateAllUI() {
+        updateUIServo();
+        updateUIModeToggle();
+        updateUINotification();
+      }
+      
+      function syncUIWithESP() {
+        if (uiMode === 'auto') {
+          uiServoOpen = espServoOpen;
+          updateAllUI();
+        }
+      }
+      
+      // ==============================================
+      // PROSES DATA MQTT
+      // ==============================================
+      function processMQTTData(topic, jsonData) {
+        // Update nilai sensor
+        if (jsonData.rain_adc !== undefined) {
+          currentRainADC = jsonData.rain_adc;
+          adcEl.textContent = currentRainADC;
+          updateRainChart(currentRainADC);
+        }
+        if (jsonData.ldr_adc !== undefined) {
+          currentLDRADC = jsonData.ldr_adc;
+          ldrEl.textContent = currentLDRADC;
+          updateLdrChart(currentLDRADC);
+        }
+        
+        // Update state ESP32
+        if (jsonData.servoPosition !== undefined) espServoOpen = (jsonData.servoPosition === 90);
+        if (jsonData.mode !== undefined) espMode = jsonData.mode;
+        if (jsonData.isRaining !== undefined) espIsRaining = jsonData.isRaining;
+        if (jsonData.isBright !== undefined) espIsBright = jsonData.isBright;
+        
+        // Sinkronkan UI dengan ESP (hanya untuk mode auto)
+        syncUIWithESP();
+      }
+      
+      function sendControl(command, targetServoState = null) {
+        if (mqttClient && mqttClient.connected) {
+          const controlMsg = { command: command, mode: uiMode, timestamp: Date.now() };
+          
+          // Update UI state TERLEBIH DAHULU sebelum kirim ke ESP
+          if (command === 'open' && targetServoState === true) {
+            uiServoOpen = true;
+            updateAllUI();
+          } else if (command === 'close' && targetServoState === false) {
+            uiServoOpen = false;
+            updateAllUI();
+          }
+          
+          mqttClient.publish(TOPIC_CONTROL, JSON.stringify(controlMsg));
+          console.log('Control sent:', controlMsg);
+        }
+      }
+      
+      // ==============================================
+      // MQTT CONNECTION
+      // ==============================================
+      function connectMQTT() {
+        mqttClient = mqtt.connect(mqttBroker, mqttOptions);
+        
+        mqttClient.on('connect', () => {
+          console.log('MQTT Connected to EMQX');
+          mqttDot.classList.add('connected');
+          mqttText.textContent = 'MQTT Online';
+          mqttClient.subscribe(TOPIC_SENSORS);
+          mqttClient.subscribe(TOPIC_STATUS);
+        });
+        
+        mqttClient.on('message', (topic, message) => {
+          try {
+            const jsonData = JSON.parse(message.toString());
+            processMQTTData(topic, jsonData);
+          } catch(e) { console.error('Parse error:', e); }
+        });
+        
+        mqttClient.on('error', (err) => {
+          console.error('MQTT Error:', err);
+          mqttDot.classList.remove('connected');
+          mqttText.textContent = 'MQTT Error';
+        });
+        
+        mqttClient.on('reconnect', () => {
+          mqttText.textContent = 'MQTT Reconnecting...';
+        });
+        
+        mqttClient.on('offline', () => {
+          mqttDot.classList.remove('connected');
+          mqttText.textContent = 'MQTT Offline';
+        });
+      }
+      
+      // ==============================================
+      // EVENT HANDLERS
+      // ==============================================
+      modeOptions.forEach(opt => {
+        opt.addEventListener('click', () => {
+          const newMode = opt.dataset.mode;
+          if (uiMode !== newMode) {
+            uiMode = newMode;
+            if (uiMode === 'auto') {
+              syncUIWithESP();
+            } else {
+              uiServoOpen = espServoOpen;
+              updateAllUI();
+            }
+            updateAllUI();
+            sendControl('mode_change');
+          }
+        });
+      });
+      
+      btnOpen.addEventListener('click', () => {
+        if (uiMode === 'manual' && !uiServoOpen) {
+          sendControl('open', true);
+        }
+      });
+      
+      btnClose.addEventListener('click', () => {
+        if (uiMode === 'manual' && uiServoOpen) {
+          sendControl('close', false);
+        }
+      });
+      
+      // ==============================================
+      // START
+      // ==============================================
+      connectMQTT();
+      uiMode = 'auto';
+      uiServoOpen = true;
+      updateAllUI();
+    })();
+  </script>
+</body>
+</html>
